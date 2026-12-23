@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Finder Lighthouse - Exquisite Corpse</title>
+<style>
+:root{--bg:#10161f;--ink:#f3e9d2;--dim:#9aa7b6;--gold:#ffcf5a;--card:#1b2431}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Georgia,serif;display:flex;flex-direction:column;align-items:center;min-height:100vh}
+header{text-align:center;padding:14px 12px 4px}
+h1{margin:0;font-size:1.5rem;color:var(--gold)}
+.seed{color:var(--dim);font-style:italic;font-size:.9rem;margin:4px 0}
+.tabs{display:flex;gap:8px;margin:8px}
+button{font:inherit;background:var(--card);color:var(--ink);border:1px solid #3a4a60;border-radius:8px;padding:8px 14px;cursor:pointer}
+button:hover{border-color:var(--gold)}button.on,button.primary{background:var(--gold);color:#221a05;border-color:var(--gold)}
+main{width:100%;max-width:640px;padding:0 10px 10px}
+#status{text-align:center;margin:6px 0;min-height:1.4em}
+canvas{width:100%;max-width:600px;display:block;margin:0 auto;border:2px solid #3a4a60;border-radius:6px;touch-action:none;background:#e9dfc6;cursor:crosshair}
+.tools{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:10px 0;align-items:center}
+.sw{width:30px;height:30px;border-radius:50%;padding:0;border:3px solid #3a4a60}.sw.sel{border-color:#fff}
+.hide{display:none!important}
+#pass{position:fixed;inset:0;background:#0c1118;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;z-index:9;text-align:center;padding:20px}
+#pass h2{color:var(--gold);margin:0}
+textarea,input[type=text]{width:100%;font:inherit;padding:10px;border-radius:8px;border:1px solid #3a4a60;background:#0f1520;color:var(--ink)}
+.card{background:var(--card);border-radius:10px;padding:14px;margin:8px 0}
+#result{font-size:1.25rem;line-height:1.5;color:var(--gold);text-align:center}
+footer{margin-top:auto;padding:14px;color:var(--dim);font-size:.8rem}
+</style></head><body>
+<header><h1>The Finder Lighthouse</h1>
+<p class="seed">A lighthouse whose beam finds lost things instead of ships.</p></header>
+<div class="tabs"><button id="tD" class="on">Drawing corpse</button><button id="tT">Sentence corpse</button></div>
+<main>
+<section id="draw">
+<div id="status"></div>
+<canvas id="view" width="600" height="540"></canvas>
+<div class="tools" id="tools"></div>
+<div class="tools">
+<button id="undo">Undo</button><button id="clr">Clear segment</button>
+<button id="fold" class="primary">Fold and pass</button>
+<button id="save" class="hide primary">Save PNG</button>
+<button id="again" class="hide">New creature</button></div>
+<p style="text-align:center;color:var(--dim);font-size:.9rem">Three players, one folded page. You see only a thin sliver of the segment before yours. Sky and beam, then body, then rocks and sea. Lines that cross the fold should meet the sliver.</p>
+</section>
+<section id="text" class="hide">
+<div class="card"><div id="tPrompt"></div>
+<input type="text" id="tIn" maxlength="70" autocomplete="off">
+<div class="tools"><button id="tDice">Suggest one</button><button id="tNext" class="primary">Fold and pass</button></div></div>
+<div id="result" class="card hide"></div>
+<div class="tools"><button id="tAgain" class="hide">Another sentence</button></div>
+</section>
+</main>
+<div id="pass" class="hide"><h2 id="pTitle"></h2><div id="pBody"></div><button class="primary" id="pGo">I am ready</button></div>
+<footer>Seed LB-001 · transformation: exquisite corpse</footer>
+<script>
+(function(){
+var W=600,H=540,SEG=180,SLIVER=16;
+var view=document.getElementById('view'),vc=view.getContext('2d');
+var art=document.createElement('canvas');art.width=W;art.height=H;var ac=art.getContext('2d');
+var names=['Sky and beam','Lighthouse body','Rocks and sea'];
+var hints=['Draw the sky and the searching beam. What is it lighting up?','Draw the tower and keeper. Continue from the sliver above.','Draw the rocks, waves and what the sea gives back.'];
+var colors=['#ffe27a','#f2f2f2','#e0564a','#4aa3df','#3fbf7f','#9a6bd1','#2a2a2a','#a8622e'];
+var seg=0,done=false,color=colors[0],size=5,drawing=false,last=null,hist=[],cur=null;
+function $(i){return document.getElementById(i)}
+var tools=$('tools');
+colors.forEach(function(c,i){var b=document.createElement('button');b.className='sw'+(i?'':' sel');b.style.background=c;b.setAttribute('aria-label','colour '+c);
+ b.onclick=function(){color=c;[].forEach.call(tools.querySelectorAll('.sw'),function(x){x.classList.remove('sel')});b.classList.add('sel')};tools.appendChild(b)});
+[3,6,12].forEach(function(s,i){var b=document.createElement('button');b.textContent=['Fine','Medium','Bold'][i];b.onclick=function(){size=s};tools.appendChild(b)});
+function newArt(){ac.fillStyle='#e9dfc6';ac.fillRect(0,0,W,H);hist=[];seg=0;done=false;cur=snap();}
+function snap(){return ac.getImageData(0,seg*SEG,W,SEG)}
+function paper(y,h){vc.fillStyle='#cdbf9c';vc.fillRect(0,y,W,h);vc.strokeStyle='rgba(0,0,0,.07)';vc.lineWidth=1;
+ for(var i=-h;i<W;i+=14){vc.beginPath();vc.moveTo(i,y+h);vc.lineTo(i+h,y);vc.stroke()}}
+function render(){
+ if(done){vc.drawImage(art,0,0);vc.strokeStyle='rgba(0,0,0,.25)';vc.setLineDash([6,6]);
+  for(var i=1;i<3;i++){vc.beginPath();vc.moveTo(0,i*SEG);vc.lineTo(W,i*SEG);vc.stroke()}vc.setLineDash([]);return}
+ paper(0,H);
+ vc.drawImage(art,0,seg*SEG,W,SEG,0,seg*SEG,W,SEG);
+ if(seg>0){vc.drawImage(art,0,seg*SEG-SLIVER,W,SLIVER,0,seg*SEG-SLIVER,W,SLIVER);
+  vc.fillStyle='rgba(0,0,0,.35)';vc.fillRect(0,seg*SEG-1,W,2);}
+ vc.strokeStyle='#b0301f';vc.lineWidth=3;vc.strokeRect(1.5,seg*SEG+1.5,W-3,SEG-3);
+ vc.fillStyle='rgba(60,40,10,.55)';vc.font='13px Georgia';vc.fillText('Player '+(seg+1)+': '+names[seg],10,seg*SEG+20);
+}
+function status(){ $('status').textContent=done?'Unfolded! The whole creature, found by the beam.':'Player '+(seg+1)+' of 3 - '+hints[seg]}
+function pos(e){var r=view.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}}
+function stroke(a,b){ac.save();ac.beginPath();ac.rect(0,seg*SEG,W,SEG);ac.clip();ac.strokeStyle=color;ac.fillStyle=color;ac.lineWidth=size;ac.lineCap='round';ac.lineJoin='round';
+ ac.beginPath();ac.moveTo(a.x,a.y);ac.lineTo(b.x+.01,b.y);ac.stroke();ac.restore()}
+view.addEventListener('pointerdown',function(e){if(done)return;var p=pos(e);if(p.y<seg*SEG||p.y>=(seg+1)*SEG)return;
+ drawing=true;last=p;hist.push(snap());if(hist.length>20)hist.shift();view.setPointerCapture(e.pointerId);stroke(p,p);render();e.preventDefault()});
+view.addEventListener('pointermove',function(e){if(!drawing)return;var p=pos(e);stroke(last,p);last=p;render()});
+['pointerup','pointercancel'].forEach(function(n){view.addEventListener(n,function(){drawing=false})});
+$('undo').onclick=function(){if(done||!hist.length)return;ac.putImageData(hist.pop(),0,seg*SEG);render()};
+$('clr').onclick=function(){if(done)return;hist.push(snap());ac.fillStyle='#e9dfc6';ac.fillRect(0,seg*SEG,W,SEG);render()};
+function showPass(title,body,cb){$('pTitle').textContent=title;$('pBody').textContent=body;$('pass').classList.remove('hide');$('pGo').onclick=function(){$('pass').classList.add('hide');cb&&cb()}}
+$('fold').onclick=function(){
+ if(seg<2){var n=seg+2;seg++;hist=[];render();status();$('pass').classList.remove('hide');
+  showPass('Folded. Pass to player '+n,'Previous drawing is hidden. Only a sliver will show on the fold.',function(){})}
+ else{done=true;render();status();['fold','undo','clr'].forEach(function(i){$(i).classList.add('hide')});tools.classList.add('hide');$('save').classList.remove('hide');$('again').classList.remove('hide')}};
+$('save').onclick=function(){view.toBlob(function(b){var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='finder-lighthouse-corpse.png';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},1000)},'image/png')};
+$('again').onclick=function(){['fold','undo','clr'].forEach(function(i){$(i).classList.remove('hide')});tools.classList.remove('hide');$('save').classList.add('hide');$('again').classList.add('hide');newArt();render();status()};
+// view is full canvas; save must export the whole unfolded page
+newArt();render();status();
+// ---- text variant ----
+var tp=['Player 1 - what did the beam find? (a lost thing)','Player 2 - where was it found?','Player 3 - who did the beam return it to?'];
+var tpre=['The lighthouse beam swept the dark and found ','','and gently handed it back to '];
+var ex=[['a left-handed glove','your grandmother\'s laugh','a map to a place that moved','the last Tuesday of March','a lullaby with no singer','one very small thunderstorm'],
+['asleep inside a tide pool','tangled in the keeper\'s staircase','behind the moon\'s loose shutter','folded in a bottle that never floated','under a gull that kept its secret','in the seam between two waves'],
+['a child who had stopped looking','the harbour cat, who pretended not to care','whoever whistled last','a sailor who had forgotten the sea','the keeper, who cried a little','nobody, which was the point']];
+var ti=0,tv=[];
+function tShow(){ $('tPrompt').textContent=tp[ti];$('tIn').value='';$('tIn').placeholder=ti? 'Previous clause hidden except: "...'+(tv[ti-1].split(' ').slice(-2).join(' '))+'"':'e.g. a left-handed glove';$('tIn').focus()}
+$('tDice').onclick=function(){var a=ex[ti];$('tIn').value=a[Math.floor(Math.random()*a.length)]};
+function tNext(){var v=$('tIn').value.trim();if(!v)return;tv[ti]=v;
+ if(ti<2){ti++;$('tIn').value='';showPass('Folded. Pass to player '+(ti+1),'The previous clause is hidden. You get only its last two words.',tShow)}
+ else{var s=tpre[0]+tv[0]+' '+tv[1]+', '+tpre[2]+tv[2]+'.';$('result').textContent=s;$('result').classList.remove('hide');$('tAgain').classList.remove('hide');$('tNext').classList.add('hide');$('tDice').classList.add('hide');$('tIn').classList.add('hide');$('tPrompt').textContent='Unfolded:'}}
+$('tNext').onclick=tNext;$('tIn').addEventListener('keydown',function(e){if(e.key==='Enter')tNext()});
+$('tAgain').onclick=function(){ti=0;tv=[];['tNext','tDice','tIn'].forEach(function(i){$(i).classList.remove('hide')});$('result').classList.add('hide');$('tAgain').classList.add('hide');tShow()};
+tShow();
+$('tD').onclick=function(){$('draw').classList.remove('hide');$('text').classList.add('hide');$('tD').classList.add('on');$('tT').classList.remove('on')};
+$('tT').onclick=function(){$('text').classList.remove('hide');$('draw').classList.add('hide');$('tT').classList.add('on');$('tD').classList.remove('on')};
+})();
+</script></body></html>
